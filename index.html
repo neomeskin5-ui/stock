@@ -458,22 +458,22 @@ const PRESETS = {
 };
 const RECOMMEND = {
   TQQQ: [{ id: "crashsma", tag: "기본", note: "TQQQ만 들고 있을 때 세후 2010년부터 연 41.4%, 최대 낙폭 −63%. 2007년부터(2008년 포함)는 36.6%, −67%예요. 1986년부터의 계산값으로는 닷컴 3년 동안 −91%였어요." }, { id: "crash55r", tag: "닷컴 방어", note: "세후 2010년부터 연 26.4%, 최대 낙폭 −65%. 신호 당일 종가에 판 것으로 계산한 40년 값은 18.5%, −57%, 닷컴 3년 −11%예요. 수익을 내주고 긴 하락장을 버텨요." }, { id: "dotcom", tag: "책", note: "책 원래 규칙이에요. 40년 세후 21.6%, −64%, 닷컴 3년 −11%, 2010년부터는 29.6%예요." }],
-  QQQ: [{ id: "hold", tag: "기본", note: "급락해도 팔지 않는 1배 완충재예요. TQQQ가 쉬는 동안에도 나스닥 회복을 따라가요." }],
+  QQQM: [{ id: "hold", tag: "기본", note: "급락해도 팔지 않는 1배 완충재예요. TQQQ가 쉬는 동안에도 나스닥 회복을 따라가요." }],
   USD: [{ id: "volusd", tag: "기본", note: "USD만 들고 있을 때 세후 2010년부터 연 31.2%, 최대 낙폭 −43%, 2007년부터 28.6%, −43%예요. 그냥 보유는 39.0%, −78%와 26.6%, −89%였어요. 매매는 1년에 3번쯤이에요." }, { id: "hold", tag: "참고", note: "그냥 보유예요. 2010년부터 39.0%, −78%, 2008년을 넣으면 26.6%, −89%예요." }],
 };
 const ADVICE = {
   TQQQ: "판 돈은 몇 주에서 몇 달 뒤에 다시 쓰니 달러 RP에 두세요. 2010년 이후로는 성적이 좋았지만 닷컴 붕괴처럼 3년 내리 빠지는 장은 못 버틴 규칙이에요. 그런 장이 의심되면 '닷컴 방어'로 바꿔 보세요.",
-  QQQ: "목표 비중과 벌어지면 매년 첫 거래일에만 맞춰요.",
+  QQQM: "QQQ와 같은 나스닥100을 따라가는 ETF예요. 목표 비중과 벌어지면 매년 첫 거래일에만 맞춰요.",
   USD: "TQQQ와 달리 나스닥이 아니라 USD 자신의 추세와 변동성을 봐요. 반도체 한 업종에 몰려 있으니 비중을 크게 두지 마세요. 2023년부터 2026년까지의 반도체 호황 덕이 큰 성적이에요.",
 };
-const DEFAULT_ORDER = ["TQQQ", "QQQ", "USD"];
+const DEFAULT_ORDER = ["TQQQ", "QQQM", "USD"];
 const DEFAULT_TICKERS = {
   TQQQ: { desc: "나스닥100 3배", feed: "TQQQ", preset: "crashsma" },
-  QQQ: { desc: "나스닥100 1배, 항상 보유", feed: "QQQ", preset: "hold" },
+  QQQM: { desc: "나스닥100 1배, 항상 보유", feed: "QQQM", preset: "hold" },
   USD: { desc: "반도체 2배 (ProShares Ultra Semiconductors)", feed: "USD", preset: "volusd" },
 };
-const KNOWN = DEFAULT_TICKERS;
-const DEFAULT_TARGETS = { TQQQ: 50, QQQ: 20, USD: 0 };
+const KNOWN = Object.assign({ QQQ: { desc: "나스닥100 1배", feed: "QQQ", preset: "hold" } }, DEFAULT_TICKERS);
+const DEFAULT_TARGETS = { TQQQ: 50, QQQM: 20, USD: 0 };
 const CFG_FIELDS = ["crisis", "stake", "ma200", "rebal", "stepRebal", "unit", "rebuy", "stepStakeZero", "stepStakeHike", "vol", "rvHi", "rvLo", "bandDays", "bandPct"];
 function applyPreset(t, id, withGlobal) {
   const p = PRESETS[id]; if (!p) return;
@@ -516,10 +516,33 @@ function newTicker(sym, def) {
   applyPreset(t, (def && def.preset) || "crash");
   return t;
 }
-const defaultSettings = () => ({ apiKey: "", ndx: "QQQ", threshold: -3.75, regime: "hike", useCashEtf: true, driftPct: 5, waitMode: "sma", waitDays: 55, smaDays: 40, resetOnRepeat: false, streakExit: false, presetVer: 3 });
+const defaultSettings = () => ({ apiKey: "", ndx: "QQQ", threshold: -3.75, regime: "hike", useCashEtf: true, driftPct: 5, waitMode: "sma", waitDays: 55, smaDays: 40, resetOnRepeat: false, streakExit: false, presetVer: 4 });
 const newRp = () => ({ bal: 0, rate: 3.35, sgovYield: 3.7, ledger: [] });
+// v4: 보유 종목은 QQQ가 아니라 QQQM. 급락·40일선 신호는 계속 settings.ndx(QQQ)로 본다
+function moveToQQQM(raw) {
+  if (!raw || !raw.settings || (raw.settings.presetVer || 0) >= 4 || !raw.tickers || !raw.tickers.QQQ || !Array.isArray(raw.order) || !raw.order.includes("QQQ")) return { s: raw || {}, note: "" };
+  const s = JSON.parse(JSON.stringify(raw)), q = s.tickers.QQQ, m = s.tickers.QQQM, tg = s.targets || (s.targets = {});
+  const v3 = (s.settings.presetVer || 0) === 3;
+  if (m) {   // QQQM을 이미 직접 추가했으면, 비어 있는 QQQ만 정리한다
+    if (q.shares > 0) return { s, note: "QQQ와 QQQM에 모두 보유 수량이 있어요. 산 것이 QQQM뿐이면 QQQ는 설정에서 빼 주세요" };
+    if (v3 && !(tg.QQQM > 0)) tg.QQQM = tg.QQQ || 0;
+    s.order = s.order.filter((x) => x !== "QQQ");
+  } else {
+    const n = Object.assign({}, q, { desc: "나스닥100 1배, 항상 보유", feed: "QQQM", targetShares: null, planPrice: null, buyPending: false });
+    for (const k of ["convApplied", "lastDate", "lastClose", "lastLow", "prevClose", "ma", "ref", "volNow", "log", "signal", "action", "undo"]) delete n[k];
+    const qqqPrice = q.avgCost > 0 && q.lastClose > 0 && q.avgCost > q.lastClose * 0.6;   // QQQM은 QQQ의 40%쯤이라, 이 정도면 QQQ 가격이 들어간 것
+    if (qqqPrice) n.avgCost = 0;
+    s.tickers.QQQM = n;
+    s.order = s.order.map((x) => x === "QQQ" ? "QQQM" : x);
+    if (tg.QQQ != null) tg.QQQM = tg.QQQ;
+    if (q.shares > 0) { delete s.tickers.QQQ; delete tg.QQQ; if (s.tab === "QQQ") s.tab = "QQQM"; return { s, note: `QQQ로 적어 둔 ${q.shares}주를 QQQM으로 옮겼어요. ${qqqPrice ? "평균 단가는 QQQ 가격으로 들어가 있어서 비워 두었어요. " : ""}수량과 평균 단가, 예수금이 실제 계좌와 맞는지 확인해 주세요` }; }
+  }
+  delete s.tickers.QQQ; delete tg.QQQ;
+  if (s.tab === "QQQ") s.tab = "QQQM";
+  return { s, note: v3 ? "QQQ를 QQQM으로 바꿨어요. 목표 비중은 그대로예요" : "" };
+}
 function hydrate(raw, migrating) {
-  const s = raw || {};
+  const moved4 = moveToQQQM(raw), s = moved4.s;
   const krwOf = (t) => (t.currency || "USD") === "KRW";
   let order = Array.isArray(s.order) && s.order.length ? s.order.slice() : DEFAULT_ORDER.slice();
   if (migrating) {
@@ -545,14 +568,14 @@ function hydrate(raw, migrating) {
   if (Number.isFinite(s.cashFree) && Math.abs(s.cashFree) >= 0.01) deposit += s.cashFree;   // 아주 예전 구조의 미투자 현금
   const settings0 = Object.assign(defaultSettings(), s.settings || {});
   let targets = {}, migNote = null;
-  const ver = s.settings ? (s.settings.presetVer || 0) : 3;
+  const ver = s.settings ? (s.settings.presetVer || 0) : 4;
   if (s.settings && ver < 3) {
     // v3: TQQQ·QQQ·SGOV·달러 RP 구성으로 전환
-    Object.assign(settings0, PRESETS.crashsma.global, { presetVer: 3 });
-    const notes = [];
+    Object.assign(settings0, PRESETS.crashsma.global);
+    const notes = moved4.note ? [moved4.note] : [];
     if (tickers.TQQQ) { applyPreset(tickers.TQQQ, "crashsma"); tickers.TQQQ.__resync = true; notes.push("TQQQ 기본 전략을 '−3.75% 급락 → 40일선 재진입'으로 바꿨어요"); }
-    if (!order.includes("QQQ")) { const at = order.indexOf("TQQQ"); order.splice(at >= 0 ? at + 1 : order.length, 0, "QQQ"); tickers.QQQ = newTicker("QQQ", DEFAULT_TICKERS.QQQ); notes.push("QQQ(항상 보유)를 추가했어요"); }
-    if (!order.includes("USD")) { order.splice(order.indexOf("QQQ") + 1, 0, "USD"); tickers.USD = newTicker("USD", DEFAULT_TICKERS.USD); notes.push("USD는 신호만 보이도록 목표 0%로 넣었어요"); }
+    if (!order.includes("QQQM")) { const at = order.indexOf("TQQQ"); order.splice(at >= 0 ? at + 1 : order.length, 0, "QQQM"); tickers.QQQM = newTicker("QQQM", DEFAULT_TICKERS.QQQM); notes.push("QQQM(항상 보유)을 추가했어요"); }
+    if (!order.includes("USD")) { order.splice(order.indexOf("QQQM") + 1, 0, "USD"); tickers.USD = newTicker("USD", DEFAULT_TICKERS.USD); notes.push("USD는 신호만 보이도록 목표 0%로 넣었어요"); }
     // 달러 종목의 몫 현금은 예수금으로 합친다 (이제 달러 현금은 한 통)
     let moved = 0;
     for (const x of order) { const t = tickers[x]; if (!krwOf(t) && Math.abs(t.cash || 0) >= 0.005) { moved += t.cash; deposit += t.cash; t.cash = 0; } }
@@ -567,13 +590,15 @@ function hydrate(raw, migrating) {
     if (dropped.length) notes.push(`보유가 없는 ${dropped.join(", ")}를 목록에서 뺐어요`);
     if (kept.length) notes.push(`${kept.join(", ")}는 보유 기록이 남아 있어 두었어요. 정리했다면 설정에서 빼 주세요`);
     for (const x of order) targets[x] = DEFAULT_TARGETS[x] || 0;
-    notes.push("목표 비중은 TQQQ 50% · QQQ 20% · 현금 30%로 넣어 두었으니 홈의 비중 맞추기에서 고쳐 주세요");
+    notes.push("목표 비중은 TQQQ 50% · QQQM 20% · 현금 30%로 넣어 두었으니 홈의 비중 맞추기에서 고쳐 주세요");
     migNote = notes.join(". ") + ".";
   } else if (!s.settings) {
     for (const x of order) targets[x] = DEFAULT_TARGETS[x] || 0;
   } else {
     for (const x of order) targets[x] = (s.targets && Number.isFinite(s.targets[x])) ? s.targets[x] : 0;
   }
+  if (ver === 3 && moved4.note) migNote = moved4.note + ".";
+  settings0.presetVer = 4;
   const tab = (s.tab === CASH_SYM || order.includes(s.tab)) ? s.tab : order[0];
   const rp = Object.assign(newRp(), s.rp || {});
   return { settings: settings0, order, tickers, cash, deposit: r2(deposit), rp, targets, allocYear: s.allocYear || null, view: s.view === "alloc" ? "alloc" : "asset", market: s.market || null, fx: s.fx || null, tab, migNote };
@@ -1242,7 +1267,7 @@ function simulate(sym) {
 
 // ---------- 렌더 ----------
 const $id = (x) => document.getElementById(x);
-const SERIES = { TQQQ: "#2F6BEA", QQQ: "#12937B", USD: "#E58A00" }, SPARE = ["#8B5BD6", "#D0588F", "#5B8C2A", "#2C8FB5"];
+const SERIES = { TQQQ: "#2F6BEA", QQQM: "#12937B", USD: "#E58A00" }, SPARE = ["#8B5BD6", "#D0588F", "#5B8C2A", "#2C8FB5"];
 const colorOf = (sym) => SERIES[sym] || SPARE[state.order.filter((x) => !SERIES[x]).indexOf(sym) % SPARE.length] || "#7C8CA5";
 const CASHC = { all: "#9DB0CA", sgov: "#8FA3BF", rp: "#B3C2D7", dep: "#D3DCE9" };
 const CASH_TAB = CASH_SYM;
@@ -1251,8 +1276,8 @@ const signed = (v, f) => (v >= 0 ? "+" : "") + f(v);
 const signCls = (v) => v > 0 ? "plus" : v < 0 ? "minus" : "dim";
 const mdK = (d) => d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : "—";
 const pctAbs = (n) => Math.abs(n).toFixed(1) + "%";
-const eulreul = (w) => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? "을" : "를"; };
-function iga(word) { const c = word.charCodeAt(word.length - 1); return c >= 0xac00 && c <= 0xd7a3 ? ((c - 0xac00) % 28 ? "이" : "가") : "가"; }
+// 받침에 맞는 조사. 영문 종목명은 마지막 글자 이름(엘·엠·엔·알)으로 판단한다
+const jo = (w, a, b) => { const c = w.charCodeAt(w.length - 1); return (c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 > 0 : /[LMNRlmnr1036780]$/.test(w)) ? a : b; };
 // 접힌 칸의 열림 상태를 유지하며 다시 그린다
 function paint(el, html) {
   const open = new Set(Array.from(el.querySelectorAll("details[data-k][open]")).map((d) => d.dataset.k));
@@ -1288,7 +1313,7 @@ function stateOf(t) {
 function whyText(t, p) {
   const m = state.market || {}, s = state.settings, v = t.volNow;
   if (p.side === "매도") {
-    if (t.vol && t.mode === "vwait") return v && v.rvRisk ? `USD의 변동성(RV20)이 ${v.rv}%로 커져서 잠시 피하는 날이에요.` : `${esc(t.sym)}가 ${t.bandDays}일선보다 ${t.bandPct}% 넘게 내려가서 추세가 꺼졌어요.`;
+    if (t.vol && t.mode === "vwait") return v && v.rvRisk ? `USD의 변동성(RV20)이 ${v.rv}%로 커져서 잠시 피하는 날이에요.` : `${esc(t.sym)}${jo(t.sym, "이", "가")} ${t.bandDays}일선보다 ${t.bandPct}% 넘게 내려가서 추세가 꺼졌어요.`;
     if (t.crisis && t.mode === "wait") return `${m.lastEvent ? mdK(m.lastEvent) + "에 " : ""}${esc(s.ndx)}가 하루 ${Math.abs(s.threshold)}% 이상 떨어졌어요. 규칙대로 모두 팔고 쉬어요.`;
   } else {
     if (t.vol) return "추세가 다시 켜지고 변동성도 가라앉았어요. 목표 비중만큼 다시 사요.";
@@ -1321,7 +1346,7 @@ function renderSummary() {
   } else if (plans.length) {
     const first = plans[0], t = first.t, p = first.p;
     kind = p.side === "매도" ? "sell" : "buy";
-    h = plans.length > 1 ? `오늘 할 일이 ${plans.length}개 있어요` : p.side === "매도" ? (t.targetShares === 0 ? `${esc(t.sym)}를 모두 파세요` : `${esc(t.sym)}를 일부 파세요`) : `${esc(t.sym)}를 다시 살 때예요`;
+    h = plans.length > 1 ? `오늘 할 일이 ${plans.length}개 있어요` : p.side === "매도" ? (t.targetShares === 0 ? `${esc(t.sym)}${jo(t.sym, "을", "를")} 모두 파세요` : `${esc(t.sym)}${jo(t.sym, "을", "를")} 일부 파세요`) : `${esc(t.sym)}${jo(t.sym, "을", "를")} 다시 살 때예요`;
     why = whyText(t, p);
     list = plans.map(({ t, p }) => {
       let sub = `약 ${cAmt(t, p.amount)}${!isKRW(t) && krw(p.amount) ? ` (${krw(p.amount)})` : ""}`;
@@ -1339,14 +1364,14 @@ function renderSummary() {
     list = row('data-goalloc="1"', `${R.year}년 비중 맞추기`, "몇 주를 사고팔지 순서대로 보여드려요", "보기");
   } else if (waiting.length) {
     kind = "wait";
-    h = `${waiting.map((t) => esc(t.sym)).join(", ")}는 지금 쉬는 중이에요`;
+    h = `${waiting.map((t) => esc(t.sym)).join(", ")}${jo(waiting[waiting.length - 1].sym, "은", "는")} 지금 쉬는 중이에요`;
     const t = waiting[0];
     if (t.vol) why = "추세가 켜지고 변동성이 가라앉으면 다시 살 날을 알려드려요.";
     else if (m && m.waitMode === "sma" && m.sma) why = `${esc(m.sym)}가 ${fmt(m.sma)} 위로 올라오면 다시 사요. 지금은 ${fmt(m.close)}, ${pctAbs((m.sma / m.close - 1) * 100)} 남았어요.`;
     else if (m && m.waitUntil) why = `${mdK(m.waitUntil)}이 지나면 다시 사요. ${Math.max(0, daysBetween(todayLocal(), m.waitUntil))}일 남았어요.`;
   } else {
     h = "오늘은 할&nbsp;일이 없어요";
-    why = held.length ? `${held.map(esc).join(", ")}${iga(held[held.length - 1])} 규칙 안에 있어요. 그대로 들고 있으면 돼요.` : "현금으로 쉬고 있어요. 살 날이 오면 알려드려요.";
+    why = held.length ? `${held.map(esc).join(", ")}${jo(held[held.length - 1], "이", "가")} 규칙 안에 있어요. 그대로 들고 있으면 돼요.` : "현금으로 쉬고 있어요. 살 날이 오면 알려드려요.";
   }
   const count = plans.length + (R.due && last ? 1 : 0);
   let meta = "";
@@ -1413,7 +1438,7 @@ function renderAlloc() {
     const waiting = rows.filter((r) => isWaiting(r.t) && r.targetPct > 0);
     if (waiting.length) todo.push(`<p>${waiting.map((r) => `${esc(r.sym)} 몫 ${r.targetPct}%`).join(", ")}는 쉬는 동안 현금으로 둬요. 다시 살 날이 오면 그만큼 사요.</p>`);
     const orphan = rows.filter((r) => r.targetPct === 0 && r.total >= 1);
-    if (orphan.length) todo.push(`<p>${orphan.map((r) => esc(r.sym)).join(", ")}는 목표가 0%라 비중을 맞출 때 모두 팔게 돼요. 계속 들고 갈 거면 목표를 넣어 주세요.</p>`);
+    if (orphan.length) todo.push(`<p>${orphan.map((r) => esc(r.sym)).join(", ")}${jo(orphan[orphan.length - 1].sym, "은", "는")} 목표가 0%라 비중을 맞출 때 모두 팔게 돼요. 계속 들고 갈 거면 목표를 넣어 주세요.</p>`);
     if (R.pending) todo.push("<p>규칙에 따른 매매가 남아 있어요. 그것부터 끝내면 비중을 다시 계산해 드려요.</p>");
     else if (R.done && !R.off) todo.push(`<p>${R.year}년 비중 맞추기는 끝났어요. 다음은 ${Number(R.year) + 1}년 첫 거래일이에요.</p>`);
     else if (R.off) {
@@ -1494,7 +1519,7 @@ function renderCashPanel() {
   const opts = (sel) => ["__dep", "__rp", "__ext"].map((k) => `<option value="${k}" ${sel === k ? "selected" : ""}>${SRC_LABEL[k]}${k === "__ext" ? "" : ` ${usd(srcBalance(null, k))}`}</option>`).join("");
   const line = (c2, nm, st, v) => `<div class="hrow"><span class="ava" style="background:${c2};color:#1C2C4A;font-size:12px">${v ? Math.round(v / Math.max(1, physCash()) * 100) + "%" : "0%"}</span><span><span class="nm">${nm}</span><br><span class="st">${st}</span></span><span class="amt">${usd(v)}</span></div>`;
   const advice = [];
-  if (waitSyms.length) advice.push(`<b>${waitSyms.map(esc).join(", ")}를 다시 살 돈</b> 약 ${usd(waitNeed)}는 달러 RP에 두세요. 신호가 나오면 바로 써야 해요.${rpv + 1 < waitNeed ? ` ${usd(waitNeed - rpv)} 더 옮기면 돼요.` : ""}`);
+  if (waitSyms.length) advice.push(`<b>${waitSyms.map(esc).join(", ")}${jo(waitSyms[waitSyms.length - 1], "을", "를")} 다시 살 돈</b> 약 ${usd(waitNeed)}는 달러 RP에 두세요. 신호가 나오면 바로 써야 해요.${rpv + 1 < waitNeed ? ` ${usd(waitNeed - rpv)} 더 옮기면 돼요.` : ""}`);
   advice.push(`<b>오래 둘 현금</b> 약 ${usd(longCash)}(목표 ${cashTargetPct()}%)는 ${CASH_SYM}가 어울려요.`);
   advice.push(be ? `${be}일보다 짧게 둘 돈은 RP, 길게 둘 돈은 ${CASH_SYM}가 유리해요.` : `지금 넣어 둔 금리로는 RP가 유리해요.`);
   const sg = (c.ledger || []).slice(0, 10).map((e) => histRow(e.date, `${esc(e.type)}${e.qty ? ` ${e.qty}주` : ""}`, [e.qty ? fmt(e.price) : "", e.src ? esc(e.src) : ""].filter(Boolean).join(", "), usd(e.amount), `${e.shares}주`)).join("");
@@ -1621,12 +1646,12 @@ function renderRules() {
   $id("rules").innerHTML = `
     <h3>목표 비중</h3><p>종목마다 목표를 정하고 나머지는 현금으로 둬요. 매년 첫 거래일에 ${s.driftPct}%p 이상 벌어져 있으면 목표로 되돌려요. 쉬는 중인 종목의 몫은 현금으로 두었다가, 다시 사는 날 그날 총자산에 목표 비중을 곱한 만큼 사요.</p>
     <h3>TQQQ</h3><p>${esc(s.ndx)} 종가가 하루 ${Math.abs(s.threshold)}% 이상 떨어지면 다음 거래일 시가에 모두 팔아요. ${condText()} 다음 거래일 시가에 다시 사요. 급락한 날에는 ${s.smaDays}일선 위에 있어도 파는 게 먼저예요.</p>
-    <h3>QQQ</h3><p>파는 규칙 없이 계속 들고 있는 1배 완충재예요.</p>
+    <h3>QQQM</h3><p>파는 규칙 없이 계속 들고 있는 1배 완충재예요. 금액은 QQQM 가격으로 계산하고, 급락과 40일선 신호는 ${esc(s.ndx)}로 봐요.</p>
     <h3>USD</h3><p>종가가 180일선 × 1.05를 넘으면 추세가 켜지고, × 0.95 아래면 꺼져요. 그 사이에서는 전날 상태를 이어가요. RV20이 80%를 넘으면 위험, 70% 아래면 해제예요. 추세가 켜져 있고 위험이 아닐 때만 들고 있어요. RV20은 최근 20개 일간 수익률(종가 21개)의 표본표준편차 × √252 × 100이에요.</p>
     <h3>현금</h3><p>신호로 판 돈처럼 곧 다시 쓸 돈은 달러 RP, 목표 현금처럼 오래 둘 돈은 ${CASH_SYM}에 둬요.</p>
     <h3>세후 백테스트</h3><p>연복리와 최대 낙폭이에요. 2026년 9월 11일까지, 수수료 편도 0.07%, 양도세 22%(연 250만 원 공제), 다음 날 시가 체결, 1년에 한 번 비중 맞추기를 넣었어요.</p>
-    <table><thead><tr><th>구성</th><th>2010~</th><th>2007~</th></tr></thead><tbody>${[["TQQQ 100", "41.4%<br>−63%", "36.6%<br>−67%"], ["TQQQ 70, QQQ 30", "35.1%<br>−56%", "30.7%<br>−63%"], ["TQQQ 60, QQQ 20, 현금 20", "30.3%<br>−49%", "27.4%<br>−55%"], ["TQQQ 50, QQQ 20, 현금 30", "26.5%<br>−43%", "24.2%<br>−50%"], ["TQQQ 60, USD 40", "38.6%<br>−49%", "34.9%<br>−49%"], ["TQQQ 40, USD 20, QQQ 20, 현금 20", "29.0%<br>−41%", "26.6%<br>−44%"], ["QQQ 100", "17.7%<br>−35%", "14.8%<br>−53%"]].map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>
-    <p>2010년 이전 TQQQ는 QQQ의 3배에서 비용을 뺀 계산값이에요. USD 규칙의 180일, ±5%는 시험한 값 중 성적이 가장 좋은 자리였어요. 주변 값(120~220일, 0~8%)으로는 TQQQ 60, USD 40의 2010년 이후 수익률이 연 35~39%였으니 실제로는 더 낮을 수 있어요.</p>
+    <table><thead><tr><th>구성</th><th>2010~</th><th>2007~</th></tr></thead><tbody>${[["TQQQ 100", "41.4%<br>−63%", "36.6%<br>−67%"], ["TQQQ 70, QQQM 30", "35.1%<br>−56%", "30.7%<br>−63%"], ["TQQQ 60, QQQM 20, 현금 20", "30.3%<br>−49%", "27.4%<br>−55%"], ["TQQQ 50, QQQM 20, 현금 30", "26.5%<br>−43%", "24.2%<br>−50%"], ["TQQQ 60, USD 40", "38.6%<br>−49%", "34.9%<br>−49%"], ["TQQQ 40, USD 20, QQQM 20, 현금 20", "29.0%<br>−41%", "26.6%<br>−44%"], ["QQQM 100", "17.7%<br>−35%", "14.8%<br>−53%"]].map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <p>QQQM은 QQQ와 같은 나스닥100을 따라가서 QQQ 가격으로 계산했어요. 2010년 이전 TQQQ는 QQQ의 3배에서 비용을 뺀 계산값이에요. USD 규칙의 180일, ±5%는 시험한 값 중 성적이 가장 좋은 자리였어요. 주변 값(120~220일, 0~8%)으로는 TQQQ 60, USD 40의 2010년 이후 수익률이 연 35~39%였으니 실제로는 더 낮을 수 있어요.</p>
     <h3>알아둘 점</h3><p>1986년부터의 계산값으로 보면 지금 TQQQ 규칙은 닷컴 붕괴 3년 동안 −91%였어요. 같은 조건에서 '−3%, 55일 재시작' 규칙은 −11%였지만 2010년 이후 수익은 크게 낮아요. 백테스트가 끝난 뒤인 2026년 9월 11일부터 12월 10일까지 USD를 그냥 들고 있었으면 −59%, 규칙대로면 −16%였어요. 과거 결과가 앞으로를 보장하지는 않아요.</p>
     <h3>수량과 시각</h3><p>신호가 나온 날의 종가로 수량을 계산하고, 기록하기를 누를 때까지 할 일로 남겨 둬요. 마감 전 가격은 신호에 쓰지 않아요. 앱에 보이는 금액에는 세금과 수수료가 빠져 있어요.</p>`;
 }
@@ -1697,7 +1722,7 @@ document.getElementById("addTicker").addEventListener("click", () => {
   state.tickers[sym] = newTicker(sym, { desc, feed, currency: document.getElementById("add-cur").value, preset: document.getElementById("add-preset").value });
   state.order.push(sym); state.targets[sym] = 0;
   save(); renderSettingsInputs(); render(); goPage("detail", sym);
-  showMsg(`${sym}를 추가했어요. 홈의 비중 맞추기에서 목표를 넣어 주세요.`);
+  showMsg(`${sym}${jo(sym, "을", "를")} 추가했어요. 홈의 비중 맞추기에서 목표를 넣어 주세요.`);
 });
 document.getElementById("exportBtn").addEventListener("click", () => { document.getElementById("backup").value = JSON.stringify({ app: "rebal", version: 6, savedAt: new Date().toISOString(), state }); showMsg("내보냈어요. 복사해서 메모 앱 등에 보관하세요. API 키가 들어 있으니 남과 공유하지 마세요."); });
 document.getElementById("copyBtn").addEventListener("click", async () => {

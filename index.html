@@ -174,6 +174,22 @@ textarea{min-height:110px;font-size:13px;resize:vertical;line-height:1.5;word-br
 .hist .d{color:var(--dim)}.hist .r{text-align:right;font-variant-numeric:tabular-nums}
 .hist small{display:block;color:var(--dim);font-size:13px}
 
+.say2{font-size:14.5px;line-height:1.6}
+.yh{font-size:15px;margin:18px 0 2px}
+.sg{display:grid;grid-template-columns:76px 1fr;gap:2px 10px;align-items:start;padding:10px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.5}
+.sg .d{font-weight:700}.sg .tag{display:inline-block;margin-top:5px}
+.sg small{display:block;color:var(--dim);font-size:13px}
+.seg.wide{display:grid;grid-template-columns:1fr 1fr;margin-bottom:12px}
+.seg.wide button{min-height:40px;font-size:14px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 6px}
+.stat{background:var(--fill);border-radius:16px;padding:12px 14px;line-height:1.35}
+.stat.on{background:var(--sky)}
+.stat span{display:block;font-size:13px;font-weight:700;margin-bottom:6px}
+.stat b{font-family:var(--round);font-weight:800;font-size:21px}.stat b.m{display:inline-block;font-size:16px;margin-top:6px}
+.stat small{display:block;font-size:12.5px;color:#4A5B78}
+.yt small{display:block;font-size:12.5px;font-weight:500;color:var(--dim)}
+.yt td:first-child{font-weight:700}.yt td{vertical-align:top}
+
 /* 설정 */
 .cfg{padding:16px 0 4px}.cfg+.cfg{border-top:1px solid var(--line);margin-top:14px}
 .cfg .name{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px}
@@ -1070,7 +1086,7 @@ async function fetchRepo() {
     if (!j || !j.bars || typeof j.bars !== "object") continue;
     const bars = {};
     for (const k of Object.keys(j.bars)) {
-      const rows = (Array.isArray(j.bars[k]) ? j.bars[k] : []).map((r) => ({ date: String(r[0]), close: Number(r[1]), low: Number(r[2]) }))
+      const rows = (Array.isArray(j.bars[k]) ? j.bars[k] : []).map((r) => ({ date: String(r[0]), close: Number(r[1]), low: Number(r[2]), open: Number(r[3]) || null }))
         .filter((b) => /^\d{4}-\d\d-\d\d$/.test(b.date) && b.close > 0 && b.low > 0);
       if (rows.length) bars[k] = rows;
     }
@@ -1611,10 +1627,13 @@ function renderPanel() {
       ${fold("t-trade", "사고판 것 기록", `<div class="grid"><div class="full">${pick(`tr-side-${sy}`, ["매수", "샀어요"], ["매도", "팔았어요"])}</div><div><label for="tr-qty-${sy}">수량</label><input id="tr-qty-${sy}" type="number" inputmode="decimal" step="${dec}"></div><div><label for="tr-price-${sy}">한 주 가격 ${cur}</label><input id="tr-price-${sy}" inputmode="decimal" value="${t.lastClose ? num(t.lastClose) : ""}"></div><div class="full"><label for="tr-src-${sy}">돈이 오간 곳</label><select id="tr-src-${sy}">${srcOptions(t, isKRW(t) ? "__own" : "__dep")}</select></div></div><button type="button" class="btn wide" data-trade="${sy}" style="margin-top:12px">기록하기</button><p class="note">수량과 평단, 현금이 함께 바뀌어요. 계좌 밖을 고르면 현금은 그대로 둬요.</p>${isKRW(t) ? `<div style="margin-top:14px"><label for="dep-${sy}">원화 현금 넣기 ₩ (빼려면 음수)</label><input id="dep-${sy}" inputmode="decimal" placeholder="1000000"><button type="button" class="btn sec wide" data-dep="${sy}" style="margin-top:8px">넣기</button></div>` : ""}`)}
       ${fold("t-manual", "보유 수량 고치기", `<div class="grid"><div><label for="shares-${sy}">보유 수량</label><input id="shares-${sy}" type="number" inputmode="decimal" step="${dec}" value="${t.shares || 0}"></div><div><label for="avg-${sy}">평균 단가 ${cur}</label><input id="avg-${sy}" inputmode="decimal" value="${t.avgCost ? num(t.avgCost) : ""}"></div>${isKRW(t) ? `<div class="full"><label for="cash-${sy}">원화 현금 ₩</label><input id="cash-${sy}" inputmode="decimal" value="${r2(t.cash || 0)}"></div>` : ""}${modes.length > 1 ? `<div class="full"><label for="mode-${sy}">지금 상태</label><select id="mode-${sy}">${modes.map((mo) => `<option value="${mo}" ${t.mode === mo ? "selected" : ""}>${modeName[mo]}</option>`).join("")}</select></div>` : ""}${t.rebal || t.stake || stakeMode ? `<div><label for="ref-${sy}">기준가(고점) ${cur}</label><input id="ref-${sy}" inputmode="decimal" value="${t.ref == null ? "" : num(t.ref)}"></div><div><label for="stock-${sy}">주식 비율 %</label><input id="stock-${sy}" type="number" step="10" min="0" max="100" value="${t.stock == null ? 100 : t.stock}"></div>` : ""}</div><button type="button" class="btn wide" data-save="${sy}" style="margin-top:12px">저장</button><p class="note">계좌와 다를 때 실제 수량으로 맞춰 주세요. 현금은 바뀌지 않아요.</p><div class="btnrow">${t.rebal || t.stake ? `<button type="button" class="link" data-high="${sy}">1년 최고 종가를 기준가로</button>` : ""}<button type="button" class="link danger" data-reset="${sy}">신호 기록 지우기</button></div>`, has && !(t.shares > 0) && w > 0 && !isWaiting(t) && !p)}
       ${fold("t-sim", "내일 종가를 가정해 보기", `<div class="grid"><div><label for="sim-close-${sy}">${sy} 종가 ${cur}</label><input id="sim-close-${sy}" inputmode="decimal" placeholder="${t.lastClose ? num(t.lastClose) : ""}"></div>${t.crisis || !t.vol ? `<div><label for="sim-ndx-${sy}">${esc(state.settings.ndx)} 등락 %</label><input id="sim-ndx-${sy}" inputmode="text" placeholder="0"></div>` : ""}</div><button type="button" class="btn sec wide" data-sim="${sy}" style="margin-top:12px">어떻게 되는지 보기</button><div class="out" id="sim-out-${sy}"></div>`)}
-      ${fold("t-rule", "매매 규칙", `<label for="st-${sy}">쓰는 규칙</label><select id="st-${sy}" data-strategy="${sy}">${options}</select><p class="note">${ruleText(t)}</p>${ADVICE[t.sym] ? `<p class="note">${esc(ADVICE[t.sym])}</p>` : ""}${rec ? `<p class="note"><b>백테스트</b> ${esc(rec.note)}</p>` : ""}`)}
+      ${fold("t-rule", "매매 규칙", `<label for="st-${sy}">쓰는 규칙</label><select id="st-${sy}" data-strategy="${sy}">${options}</select><p class="note">${ruleText(t)}</p>${ADVICE[t.sym] ? `<p class="note">${esc(ADVICE[t.sym])}</p>` : ""}${rec ? `<p class="note"><b>백테스트</b> (2026년 9월 11일까지) ${esc(rec.note)}</p>` : ""}`)}
       ${fold("t-log", "신호 기록", log ? `<div class="hist">${log}</div>` : "")}
+      ${fold("t-hist", "지난 매수·매도 신호", '<div data-hist="sig"></div>')}
+      ${fold("t-year", "연도별 수익률과 MDD", '<div data-hist="year"></div>')}
       ${fold("t-ledger", "매매 기록", ledger ? `<div class="hist">${ledger}</div>` : "")}
     </section>`);
+  fillHist();
 }
 function renderSource() {
   const last = dataDate(), lag = last ? sessionsBehind(last) : 99, auto = data && data.src === "auto", s = state.settings;
@@ -1649,7 +1668,7 @@ function renderRules() {
     <h3>QQQM</h3><p>파는 규칙 없이 계속 들고 있는 1배 완충재예요. 금액은 QQQM 가격으로 계산하고, 급락과 40일선 신호는 ${esc(s.ndx)}로 봐요.</p>
     <h3>USD</h3><p>종가가 180일선 × 1.05를 넘으면 추세가 켜지고, × 0.95 아래면 꺼져요. 그 사이에서는 전날 상태를 이어가요. RV20이 80%를 넘으면 위험, 70% 아래면 해제예요. 추세가 켜져 있고 위험이 아닐 때만 들고 있어요. RV20은 최근 20개 일간 수익률(종가 21개)의 표본표준편차 × √252 × 100이에요.</p>
     <h3>현금</h3><p>신호로 판 돈처럼 곧 다시 쓸 돈은 달러 RP, 목표 현금처럼 오래 둘 돈은 ${CASH_SYM}에 둬요.</p>
-    <h3>세후 백테스트</h3><p>연복리와 최대 낙폭이에요. 2026년 9월 11일까지, 수수료 편도 0.07%, 양도세 22%(연 250만 원 공제), 다음 날 시가 체결, 1년에 한 번 비중 맞추기를 넣었어요.</p>
+    <h3>세후 백테스트</h3><p>연복리와 최대 낙폭이에요. 2026년 9월 11일까지, 수수료 편도 0.07%, 양도세 22%(연 250만 원 공제), 다음 날 시가 체결, 1년에 한 번 비중 맞추기를 넣었어요. 최근까지 넣은 연도별 값은 종목 메뉴의 '연도별 수익률과 MDD'에서 볼 수 있어요.</p>
     <table><thead><tr><th>구성</th><th>2010~</th><th>2007~</th></tr></thead><tbody>${[["TQQQ 100", "41.4%<br>−63%", "36.6%<br>−67%"], ["TQQQ 70, QQQM 30", "35.1%<br>−56%", "30.7%<br>−63%"], ["TQQQ 60, QQQM 20, 현금 20", "30.3%<br>−49%", "27.4%<br>−55%"], ["TQQQ 50, QQQM 20, 현금 30", "26.5%<br>−43%", "24.2%<br>−50%"], ["TQQQ 60, USD 40", "38.6%<br>−49%", "34.9%<br>−49%"], ["TQQQ 40, USD 20, QQQM 20, 현금 20", "29.0%<br>−41%", "26.6%<br>−44%"], ["QQQM 100", "17.7%<br>−35%", "14.8%<br>−53%"]].map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>
     <p>QQQM은 QQQ와 같은 나스닥100을 따라가서 QQQ 가격으로 계산했어요. 2010년 이전 TQQQ는 QQQ의 3배에서 비용을 뺀 계산값이에요. USD 규칙의 180일, ±5%는 시험한 값 중 성적이 가장 좋은 자리였어요. 주변 값(120~220일, 0~8%)으로는 TQQQ 60, USD 40의 2010년 이후 수익률이 연 35~39%였으니 실제로는 더 낮을 수 있어요.</p>
     <h3>알아둘 점</h3><p>1986년부터의 계산값으로 보면 지금 TQQQ 규칙은 닷컴 붕괴 3년 동안 −91%였어요. 같은 조건에서 '−3%, 55일 재시작' 규칙은 −11%였지만 2010년 이후 수익은 크게 낮아요. 백테스트가 끝난 뒤인 2026년 9월 11일부터 12월 10일까지 USD를 그냥 들고 있었으면 −59%, 규칙대로면 −16%였어요. 과거 결과가 앞으로를 보장하지는 않아요.</p>
@@ -1677,6 +1696,188 @@ window.addEventListener("popstate", (e) => { const s = e.state || { p: "home" };
 function render() {
   renderSummary(); renderStale(); renderTotal(); renderAlloc(); renderMarket(); renderTabs(); renderPanel(); renderRules(); renderPage(); renderSource();
 }
+
+// ---------- 지난 신호와 연도별 성적 ----------
+const BT = { fee: 0.0007, tax: 0.22, free: 1800, start: 500000, proxy: { QQQM: "QQQ" } };
+const CASH_RATE = { 2006: 5, 2007: 5, 2008: 1.9, 2009: 0.2, 2010: 0.2, 2011: 0.1, 2012: 0.1, 2013: 0.1, 2014: 0.1, 2015: 0.1, 2016: 0.4, 2017: 1, 2018: 1.8, 2019: 2.2, 2020: 0.4, 2021: 0.1, 2022: 1.7, 2023: 5, 2024: 5.1, 2025: 4.3, 2026: 3.8 };
+const cashRateOf = (y) => CASH_RATE[y] != null ? CASH_RATE[y] : (state.rp && state.rp.rate) || 3;
+let HIST = null, histLoad = "", histMode = "one", histCache = {};
+async function loadHistory() {
+  if (HIST || histLoad === "loading") return;
+  histLoad = "loading";
+  const q = "?d=" + todayLocal();
+  for (const u of [`https://raw.githubusercontent.com/${REPO}/HEAD/history.json${q}`, `history.json${q}`]) {
+    const j = await fetch(u).then((r) => r && r.ok ? r.json() : null).catch(() => null);
+    if (j && j.bars && Array.isArray(j.bars.QQQ) && j.bars.QQQ.length) { HIST = j; break; }
+  }
+  histLoad = HIST ? "ok" : "fail"; histCache = {};
+}
+// 과거 시세(history.json) 뒤에 최근 시세(prices.json)를 이어 붙인다. ao·ac는 배당을 반영한 시가·종가
+function longBars(feed) {
+  const k = BT.proxy[feed] || feed, live = completeBars({ feed: k, sym: k }, marketFromData().liveDate);
+  const plain = (b, g) => ({ date: b.date, close: b.close, low: b.low, open: b.open || null, ao: (b.open || b.close) * g, ac: b.close * g });
+  const h = HIST && HIST.bars[k];
+  if (!h || !h.length) return live.map((b) => plain(b, 1));
+  const by = new Map(live.map((b) => [b.date, b.close]));
+  let f = null;
+  for (let i = h.length - 1; i >= 0 && f == null; i--) if (by.has(h[i][0])) f = by.get(h[i][0]) / h[i][1];   // 그 뒤에 주식 분할이 있었으면 여기서 맞춰진다
+  if (f == null) { if (live.length) return live.map((b) => plain(b, 1)); f = 1; }
+  const z = h[h.length - 1], g = z[3] / z[1];
+  return h.map((r) => ({ date: r[0], close: r[1] * f, low: r[1] * f, open: r[2] / r[3] * r[1] * f, ao: r[2] * f, ac: r[3] * f })).concat(live.filter((b) => b.date > z[0]).map((b) => plain(b, g)));
+}
+// 지금 규칙을 과거에 그대로 적용한다. f[i] = i일 종가 신호에 따른 주식 비율(0~1)
+function runRule(t) {
+  const bars = longBars(t.feed || t.sym), cfg = cfgFor(t), f = [], ev = [];
+  const mk = buildMarket(longBars(state.settings.ndx.toUpperCase()), state.settings.threshold, waitOpt()).byDate;
+  const vm = t.vol ? buildVol(bars, volOpt(t)).byDate : null, mas = t.ma200 ? maSeries(bars, 200) : null;
+  let c = Object.assign({}, t, { mode: "rebal", stock: 100, ref: null, kMax: 0, vZone: null, belowMA: null, log: [], signal: "" }), from = 0;
+  if (vm) from = Math.max(0, bars.findIndex((b) => vm[b.date].ready));
+  if (mas) from = Math.max(from, mas.findIndex((x) => x != null));
+  bars.forEach((b, i) => {
+    const n = stepTicker(c, cfg, { date: b.date, close: b.close, low: b.low, mk: mk[b.date] || {}, ma: mas ? mas[i] : null, vk: vm ? vm[b.date] : null });
+    n.log = [];
+    if (i >= from && n.stock !== c.stock) ev.push({ i, date: b.date, side: n.stock < c.stock ? "매도" : "매수", to: n.stock, sig: n.signal, mk: mk[b.date] || {}, vk: vm ? vm[b.date] : null, fill: bars[i + 1] || null });
+    f.push(n.stock / 100); c = n;
+  });
+  return { bars, f, ev, from };
+}
+const ruled = (t) => !!(t.crisis || t.vol || t.ma200 || t.rebal || t.stake);
+function cached(key, fn) { const k = key + JSON.stringify([state.settings.threshold, state.settings.ndx, waitOpt(), state.targets, state.order.map((x) => cfgFor(state.tickers[x])), dataDate(), !!HIST]); if (!histCache[k]) histCache[k] = fn(); return histCache[k]; }
+const ruleRun = (t) => cached("r" + t.sym, () => runRule(t));
+// 백테스트: 신호 다음 날 시가 체결, 해마다 첫 거래일에 목표 비중으로, 연말에 양도세
+function simRun(sl, dates, useRule) {
+  const n = sl.length, jc = sl.findIndex((s) => s.cash), sh = Array(n).fill(0), cost = Array(n).fill(0), cash = sl.map((s) => BT.start * s.w), st = Array(n).fill(1), eq = [];
+  let real = 0;
+  const sell = (i, q, p) => { if (q <= 1e-12) return; const avg = cost[i] / sh[i], pr = q * p * (1 - BT.fee); real += pr - q * avg; cost[i] -= q * avg; sh[i] -= q; cash[i] += pr; };
+  const buy = (i, a, p) => { a = Math.min(a, cash[i]); if (a <= 1e-9) return; sh[i] += a * (1 - BT.fee) / p; cost[i] += a; cash[i] -= a; };
+  const val = (i, p) => (sl[i].cash ? 0 : sh[i] * p) + cash[i];
+  for (let t = 0; t < dates.length; t++) {
+    const y = dates[t].slice(0, 4), r = cashRateOf(y) / 100 / 252;
+    for (let i = 0; i < n; i++) cash[i] *= 1 + r;
+    if (t === 0) { for (let i = 0; i < n; i++) if (!sl[i].cash) { st[i] = useRule ? sl[i].f[0] : 1; buy(i, cash[i] * st[i], sl[i].c[0]); } }
+    else {
+      const O = sl.map((s) => s.cash ? 0 : s.o[t]);
+      for (let i = 0; i < n; i++) {
+        if (sl[i].cash) continue;
+        const want = useRule ? sl[i].f[t - 1] : 1;
+        if (Math.abs(want - st[i]) < 1e-9) continue;
+        if (want <= 0) sell(i, sh[i], O[i]);
+        else if (st[i] <= 0) {
+          const amt = sl.reduce((a, s, j) => a + val(j, O[j]), 0) * sl[i].w * want;
+          if (jc >= 0) { const mv = amt > cash[i] ? Math.min(cash[jc], amt - cash[i]) : amt - cash[i]; cash[jc] -= mv; cash[i] += mv; }
+          buy(i, amt, O[i]);
+        } else { const v = val(i, O[i]), d = v * want - sh[i] * O[i]; if (d < 0) sell(i, -d / O[i], O[i]); else buy(i, d, O[i]); }
+        st[i] = want;
+      }
+      if (n > 1 && dates[t - 1].slice(0, 4) !== y) {
+        const v = sl.map((s, i) => val(i, O[i])), tot = v.reduce((a, x) => a + x, 0), need = sl.map((s, i) => Math.max(0, tot * s.w - v[i])), sn = need.reduce((a, x) => a + x, 0);
+        let pool = 0;
+        for (let i = 0; i < n; i++) { const ex = v[i] - tot * sl[i].w; if (ex > 0) { if (!sl[i].cash && st[i] > 0) sell(i, Math.min(sh[i], ex / O[i]), O[i]); const mv = Math.min(cash[i], ex); cash[i] -= mv; pool += mv; } }
+        for (let i = 0; i < n; i++) if (sn > 0 && need[i] > 0) { const g = pool * need[i] / sn; cash[i] += g; if (!sl[i].cash && st[i] > 0) buy(i, g, O[i]); }
+      }
+    }
+    const C = sl.map((s) => s.cash ? 0 : s.c[t]);
+    if (t === dates.length - 1 || dates[t + 1].slice(0, 4) !== y) {   // 그해 실현이익에 양도세
+      if (real > BT.free) {
+        const due = (real - BT.free) * BT.tax, tc = cash.reduce((a, x) => a + x, 0);
+        if (tc >= due) { for (let i = 0; i < n; i++) cash[i] -= due * cash[i] / tc; }
+        else { const tv = sl.reduce((a, s, i) => a + sh[i] * C[i], 0), k = 1 - (due - tc) / tv; for (let i = 0; i < n; i++) { cash[i] = 0; sh[i] *= k; cost[i] *= k; } }
+      }
+      real = 0;
+    }
+    eq.push(sl.reduce((a, s, i) => a + val(i, C[i]), 0));
+  }
+  const L = dates.length - 1, un = sl.reduce((a, s, i) => a + (s.cash ? 0 : sh[i] * s.c[L] * (1 - BT.fee) - cost[i]), 0);
+  const end = sl.reduce((a, s, i) => a + (s.cash ? 0 : sh[i] * s.c[L] * (1 - BT.fee)) + cash[i], 0) - Math.max(0, un - BT.free) * BT.tax;
+  const e2 = eq.slice(0, -1).concat([end]), yrs = daysBetween(dates[0], dates[L]) / 365.25, years = [];
+  let pk = -1, mdd = 0, at = null;
+  e2.forEach((v, t) => { if (v > pk) pk = v; const d = v / pk - 1; if (d < mdd) { mdd = d; at = dates[t]; } });
+  let base = eq[0], ypk = eq[0], ydd = 0;
+  for (let t = 0; t <= L; t++) {
+    ypk = Math.max(ypk, eq[t]); ydd = Math.min(ydd, eq[t] / ypk - 1);
+    if (t === L || dates[t + 1].slice(0, 4) !== dates[t].slice(0, 4)) { years.push({ y: dates[t].slice(0, 4), ret: (eq[t] / base - 1) * 100, mdd: ydd * 100 }); base = eq[t]; ypk = eq[t]; ydd = 0; }
+  }
+  return { cagr: ((end / eq[0]) ** (1 / yrs) - 1) * 100, mdd: mdd * 100, at, years, from: dates[0], to: dates[L], x: end / eq[0] };
+}
+function simOf(list, cashW) {   // list: [{ t, w }]
+  const runs = list.map((x) => ({ w: x.w, t: x.t, r: ruleRun(x.t) })), start = runs.reduce((a, x) => { const d = x.r.bars[x.r.from] && x.r.bars[x.r.from].date; return d > a ? d : a; }, "0");
+  const maps = runs.map((x) => new Map(x.r.bars.map((b, i) => [b.date, i])));
+  const dates = runs[0].r.bars.map((b) => b.date).filter((d) => d >= start && maps.every((m) => m.has(d)));
+  if (dates.length < 60) return null;
+  const sl = runs.map((x, k) => { const ix = dates.map((d) => maps[k].get(d)); return { w: x.w, o: ix.map((i) => x.r.bars[i].ao), c: ix.map((i) => x.r.bars[i].ac), f: ix.map((i) => x.r.f[i]) }; });
+  if (cashW > 1e-9) sl.push({ cash: true, w: cashW });
+  return { rule: simRun(sl, dates, true), hold: simRun(sl, dates, false) };
+}
+const ym = (d) => `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월`;
+const dotD = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
+const pc1 = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%";
+function shortNote(t, from) {   // 과거 시세가 짧은 이유
+  const k = BT.proxy[t.feed] || t.feed || t.sym;
+  return HIST && HIST.bars[k] ? "" : histLoad === "fail" ? `<p class="note">긴 과거 시세를 불러오지 못해서 ${ym(from)}부터만 보여드려요.</p>` : `<p class="note">${esc(t.sym)}${jo(t.sym, "은", "는")} 과거 시세가 2년 치만 있어서 ${ym(from)}부터 보여드려요.</p>`;
+}
+function signalWhy(t, e) {
+  const nx = esc(state.settings.ndx), v = e.vk;
+  if (t.vol && v) {
+    if (e.side === "매수") return "추세 ON, 위험 OFF가 됐어요";
+    const a = [];
+    if (v.rvRisk) a.push(`RV20이 ${v.rv}%로 올라 위험 ON`);
+    if (v.bandRisk) a.push(`${v.bandDays}일선보다 ${pctAbs((v.close / v.sma - 1) * 100)} 아래라 추세 OFF`);
+    return a.join(", ");
+  }
+  if (t.crisis && !t.stake && !t.rebal && !t.ma200) {
+    if (e.side === "매도") return `${nx}가 하루 ${fmtPct2(e.mk.pct)} 떨어졌어요`.replace("−", "");
+    return state.settings.waitMode === "sma" ? `${nx}가 ${state.settings.smaDays}일선 위로 올라왔어요` : "기다리는 기간이 끝났어요";
+  }
+  return esc(e.sig);
+}
+function signalsHtml(t) {
+  if (!ruled(t)) return `<p class="note" style="margin-top:0">${esc(t.sym)}${jo(t.sym, "은", "는")} 계속 들고 있는 종목이라 매수·매도 신호가 없어요.</p>`;
+  const r = ruleRun(t);
+  if (!r.bars.length) return `<p class="note" style="margin-top:0">시세를 받으면 보여드려요.</p>`;
+  const from = r.bars[r.from].date, ev = r.ev;
+  let out = null, cheap = 0, dear = 0;
+  for (const e of ev) {
+    if (e.to === 0) out = e;
+    else if (e.side === "매수" && out) { if (out.fill && e.fill) { e.days = daysBetween(out.fill.date, e.fill.date); e.diff = (e.fill.ao / out.fill.ao - 1) * 100; if (e.diff < 0) cheap++; else dear++; } out = null; }
+  }
+  const sells = ev.filter((e) => e.side === "매도").length, buys = ev.length - sells, full = ev.every((e) => e.to === 0 || e.to === 100);
+  let html = `<p class="say2">${ym(from)}부터 매도 신호 <b>${sells}번</b>, 매수 신호 <b>${buys}번</b>이 나왔어요.${cheap + dear ? ` 다시 산 ${cheap + dear}번 중 ${cheap}번은 판 값보다 싸게, ${dear}번은 비싸게 샀어요.` : ""}</p>`;
+  let y = "";
+  for (const e of ev.slice().reverse()) {
+    if (e.date.slice(0, 4) !== y) { y = e.date.slice(0, 4); html += `<h3 class="yh">${y}년</h3>`; }
+    const price = e.fill ? `다음 날 시가 ${fmt(e.fill.open || e.fill.close)}` : "다음 개장 때 체결";
+    const rest = e.diff != null ? `<small>${e.days}일 쉬고, 판 값보다 ${Math.abs(e.diff).toFixed(1)}% ${e.diff < 0 ? "싸게" : "비싸게"} 샀어요</small>` : "";
+    html += `<div class="sg"><span class="d">${dotD(e.date)}<br><span class="tag ${e.side === "매수" ? "act" : "stop"}">${e.side}</span></span><span class="w">${signalWhy(t, e)}${full ? "" : `<small>주식 비율을 ${e.to}%로</small>`}<small>${price}</small>${rest}</span></div>`;
+  }
+  const k = BT.proxy[t.feed] || t.feed;
+  return html + `<p class="note">지금 규칙을 과거에 그대로 적용한 날짜예요. 날짜는 신호가 나온 미국 거래일이고, 가격은 주식 분할을 반영한 값이에요. 내가 실제로 사고판 것은 아래 매매 기록에 있어요.${k !== (t.feed || t.sym) ? ` 가격은 ${k} 기준이에요.` : ""}</p>` + shortNote(t, from);
+}
+function yearsHtml(t) {
+  const mix = histMode === "mix", list = state.order.map((x) => ({ t: state.tickers[x], w: targetOf(x) / 100 })).filter((x) => x.w > 0);
+  const seg = `<div class="seg wide"><button type="button" data-hmode="one" class="${mix ? "" : "on"}" aria-pressed="${!mix}">${esc(t.sym)}만</button><button type="button" data-hmode="mix" class="${mix ? "on" : ""}" aria-pressed="${mix}">내 목표 비중대로</button></div>`;
+  if (mix && !list.length) return seg + `<p class="note">홈의 비중 맞추기에서 목표 비중을 먼저 넣어 주세요.</p>`;
+  const S = cached((mix ? "mix" : "one" + t.sym), () => mix ? simOf(list, cashTargetPct() / 100) : simOf([{ t, w: 1 }], 0));
+  if (!S) return seg + `<p class="note">계산할 과거 시세가 모자라요.</p>`;
+  const two = mix ? list.some((x) => ruled(x.t)) : ruled(t), A = S.rule, B = S.hold;
+  const what = mix ? list.map((x) => `${esc(x.t.sym)} ${Math.round(x.w * 100)}%`).concat(cashTargetPct() > 0 ? [`현금 ${cashTargetPct()}%`] : []).join(", ") : esc(t.sym) + " 하나만";
+  const stat = (nm, s, on) => `<div class="stat ${on ? "on" : ""}"><span>${nm}</span><b>${pc1(s.cagr)}</b><small>연평균 수익률</small><b class="m">${pc1(s.mdd)}</b><small>MDD${s.at ? ` (${ym(s.at)})` : ""}</small></div>`;
+  const cell = (x) => `<td><b class="${x.ret >= 0 ? "plus" : "minus"}">${pc1(x.ret)}</b><small>${pc1(x.mdd)}</small></td>`;
+  const first = A.from.slice(0, 4), lastY = A.to.slice(0, 4);
+  const rows = A.years.map((a, i) => `<tr><td>${a.y}${a.y === first && A.from.slice(5) > "01-10" ? `<small>${Number(A.from.slice(5, 7))}월부터</small>` : a.y === lastY && A.to.slice(5) < "12-29" ? `<small>${Number(A.to.slice(5, 7))}월까지</small>` : ""}</td>${cell(a)}${two ? cell(B.years[i]) : ""}</tr>`).reverse().join("");
+  const gap = two ? A.years.map((a, i) => a.ret - B.years[i].ret) : [], win = gap.filter((g) => g >= 0.5).length, lose = gap.filter((g) => g <= -0.5).length, short = mix ? list.map((x) => shortNote(x.t, A.from)).join("") : shortNote(t, A.from);
+  return seg + `<p class="say2">${what}, ${ym(A.from)}부터 ${ym(A.to)}까지예요.</p><div class="stats">${stat(two ? "규칙대로" : "계속 보유", A, true)}${two ? stat("그냥 보유", B) : ""}</div>
+    <table class="yt"><thead><tr><th>연도</th><th>${two ? "규칙대로" : "수익률"}<small>아래는 MDD</small></th>${two ? "<th>그냥 보유<small>아래는 MDD</small></th>" : ""}</tr></thead><tbody>${rows}</tbody></table>
+    ${two ? `<p class="note">${A.years.length}년 중 ${win}년은 규칙대로가 나았고 ${lose}년은 그냥 보유가 나았어요.${A.years.length - win - lose ? ` 나머지 ${A.years.length - win - lose}년은 거의 같았어요.` : ""}${mix ? " 그냥 보유도 1년에 한 번은 비중을 맞춘 값이에요." : ""}</p>` : ""}
+    <p class="note">신호 다음 날 시가에 사고팔고, 수수료 0.07%와 양도세 22%(연 250만 원 공제)를 뺐어요. 연평균은 마지막 날 모두 팔아 세금까지 낸 값이에요. 연도별 MDD는 그해 안에서 가장 많이 빠진 폭이고, 쉬는 돈은 그해 미국 기준금리로 굴렸다고 봤어요.${(mix ? list.some((x) => BT.proxy[x.t.feed]) : BT.proxy[t.feed]) ? " QQQM은 2020년에 나와서 같은 지수인 QQQ 가격으로 계산했어요." : ""}${t.stake ? " 말뚝박기는 다음 날 시가로 어림한 값이에요." : ""} 과거 성적이 앞으로를 보장하지는 않아요.</p>${short}`;
+}
+function fillHist() {
+  const t = state.tickers[state.tab]; if (!t) return;
+  const open = Array.from(document.querySelectorAll("#panel [data-hist]")).filter((el) => el.closest("details").open);
+  if (!open.length) return;
+  if (!HIST && histLoad !== "fail") { open.forEach((el) => { if (!el.innerHTML) el.innerHTML = '<p class="note" style="margin-top:0">과거 시세를 불러오고 있어요.</p>'; }); if (histLoad !== "loading") loadHistory().then(fillHist); return; }
+  open.forEach((el) => { try { el.innerHTML = el.dataset.hist === "sig" ? signalsHtml(t) : yearsHtml(t); } catch (e) { el.innerHTML = `<p class="note">계산하지 못했어요. ${esc(e.message)}</p>`; } });
+}
+document.addEventListener("toggle", (e) => { if (e.target && e.target.dataset && /^t-(hist|year)$/.test(e.target.dataset.k || "") && e.target.open) fillHist(); }, true);
 
 // ---------- 이벤트 ----------
 let pendingNote = null;
@@ -1764,6 +1965,7 @@ document.addEventListener("click", (e) => {
   if (el("#refresh") || el("#srcRefresh")) { refresh(); return; }
   const pk = el(".pick button");
   if (pk) { const box = pk.closest(".pick"); box.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b === pk); b.setAttribute("aria-pressed", b === pk); }); document.getElementById(box.dataset.for).value = pk.dataset.v; return; }
+  const hm = el("[data-hmode]"); if (hm) { histMode = hm.dataset.hmode; fillHist(); return; }
   if (el("[data-goalloc]")) { state.view = "alloc"; save(); if (page !== "home") goPage("home"); renderTotal(); renderAlloc(); const a = document.getElementById("assets"); if (a.scrollIntoView) a.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   const pg = el("[data-page]"); if (pg) { goPage(pg.dataset.page); return; }
   const tab = el("[data-tab]"); if (tab) { goPage("detail", tab.dataset.tab); return; }

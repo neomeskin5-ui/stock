@@ -1,0 +1,158 @@
+# 미국장이 끝난 뒤 시세를 받아 prices.json에 저장한다. 앱은 이 파일을 읽으므로 API 키가 필요 없다.
+name: 시세 자동 갱신
+
+on:
+  schedule:                       # 시각은 UTC. GitHub 사정으로 몇 분~몇십 분 늦게 돌 수 있어 하루 네 번 확인한다.
+    - cron: "17 21 * * 1-5"       # 한국 오전 6:17
+    - cron: "47 22 * * 1-5"       # 한국 오전 7:47
+    - cron: "23 1 * * 2-6"        # 한국 오전 10:23
+    - cron: "37 11 * * 1-5"       # 한국 오후 8:37 (미국 개장 전 마지막 확인)
+  workflow_dispatch:              # Actions 화면에서 손으로 실행
+  push:
+    paths: [".github/workflows/prices.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prices
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 저장소 받기
+        env:
+          TOKEN: ${{ github.token }}
+        run: git clone --quiet --depth 1 "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" .
+      - name: 시세 받기
+        id: fetch
+        run: |
+          cat > "$RUNNER_TEMP/prices.py" <<'PY'
+          # 매매 매뉴얼 앱이 읽는 시세 파일(prices.json)을 만든다.
+          # API 키 없이 야후 파이낸스의 일봉을 받는다. 확정된 종가만 담고, 못 받은 종목은 전날 것을 그대로 둔다.
+          import json, os, subprocess, sys, time, urllib.parse, urllib.request
+          from datetime import datetime, timezone
+          from zoneinfo import ZoneInfo
+
+          # 앱에서 쓰는 이름: 야후 심볼. 종목을 더 쓰고 싶으면 여기에 한 줄 추가하면 된다.
+          REQUIRED = {"QQQ": "QQQ", "TQQQ": "TQQQ", "USD": "USD", "SGOV": "SGOV", "USD/KRW": "KRW=X"}
+          EXTRA = {"QLD": "QLD", "SOXL": "SOXL", "SPY": "SPY", "NVDA": "NVDA", "BTC/USD": "BTC-USD"}
+          OUT = "prices.json"
+          KEEP = 520          # 종목마다 남길 거래일 수 (180일선과 이전 상태 계산에 필요)
+          MIN_BARS = 260
+          NY = ZoneInfo("America/New_York")
+
+
+          def finished(name, rows, now=None):
+              """아직 끝나지 않은 날의 봉을 뺀다."""
+              now = now or datetime.now(timezone.utc)
+              if name == "USD/KRW":
+                  return rows
+              if "/" in name:                                   # 코인은 UTC 기준 전날까지
+                  today = now.strftime("%Y-%m-%d")
+                  return [r for r in rows if r[0] < today]
+              ny = now.astimezone(NY)
+              today = ny.strftime("%Y-%m-%d")
+              closed = ny.hour * 60 + ny.minute >= 16 * 60 + 15
+              return [r for r in rows if r[0] < today or (r[0] == today and closed)]
+
+
+          def tidy(rows):
+              by = {}
+              for d, c, l in rows:
+                  if c and l and c > 0 and l > 0:
+                      by[d] = [d, round(float(c), 4), round(float(l), 4)]
+              return [by[d] for d in sorted(by)]
+
+
+          def get_json(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  return json.load(r)
+
+
+          def parse_chart(j):
+              res = j["chart"]["result"][0]
+              tz = ZoneInfo(res["meta"].get("exchangeTimezoneName") or "America/New_York")
+              q = res["indicators"]["quote"][0]
+              return tidy((datetime.fromtimestamp(t, tz).strftime("%Y-%m-%d"), c, l)
+                          for t, c, l in zip(res["timestamp"], q["close"], q["low"]))
+
+
+          def from_chart(symbol):
+              err = None
+              for i, host in enumerate(["query1", "query2", "query1"]):
+                  try:
+                      return parse_chart(get_json(f"https://{host}.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?range=3y&interval=1d"))
+                  except Exception as e:
+                      err = e
+                      time.sleep(3 * (i + 1))
+              raise RuntimeError(err)
+
+
+          def from_yfinance(symbol):
+              try:
+                  import yfinance
+              except ImportError:
+                  subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "yfinance"], check=True)
+                  import yfinance
+              h = yfinance.Ticker(symbol).history(period="3y", interval="1d", auto_adjust=False)
+              return tidy((d.strftime("%Y-%m-%d"), c, l) for d, c, l in zip(h.index, h["Close"], h["Low"]))
+
+
+          def main():
+              try:
+                  with open(OUT, encoding="utf-8") as f:
+                      old = json.load(f).get("bars", {})
+              except (OSError, ValueError):
+                  old = {}
+              bars, failed = {}, []
+              for name, symbol in {**REQUIRED, **EXTRA}.items():
+                  rows = []
+                  for source in (from_chart, from_yfinance):
+                      try:
+                          rows = finished(name, source(symbol))[-KEEP:]
+                          if len(rows) >= MIN_BARS:
+                              print(f"{name}: {len(rows)}일, 마지막 {rows[-1][0]} {rows[-1][1]} ({source.__name__})")
+                              break
+                          print(f"{name}: {source.__name__} 자료가 {len(rows)}일뿐")
+                      except Exception as e:
+                          print(f"{name}: {source.__name__} 실패: {e}")
+                      rows = []
+                  prev = old.get(name) or []
+                  if rows and (not prev or rows[-1][0] >= prev[-1][0]):
+                      bars[name] = rows
+                  elif prev:
+                      bars[name] = prev
+                  if not rows and name in REQUIRED:
+                      failed.append(name)
+                  time.sleep(1)
+              if bars and bars != old:
+                  now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                  with open(OUT, "w", encoding="utf-8") as f:
+                      json.dump({"generatedAt": now, "source": "Yahoo Finance", "bars": bars}, f, separators=(",", ":"))
+                  print("prices.json 갱신")
+              else:
+                  print("바뀐 시세 없음")
+              if failed:
+                  print("받지 못한 필수 종목:", ", ".join(failed))
+                  return 1
+              return 0
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          PY
+          python3 "$RUNNER_TEMP/prices.py"
+      - name: 바뀌었으면 저장
+        if: always()
+        run: |
+          git add prices.json || exit 0
+          if git diff --cached --quiet; then echo "바뀐 내용 없음"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "시세 갱신"
+          for i in 1 2 3; do git pull --quiet --rebase && git push --quiet && exit 0; sleep 5; done
+          exit 1

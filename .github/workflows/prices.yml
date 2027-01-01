@@ -41,6 +41,9 @@ jobs:
           REQUIRED = {"QQQ": "QQQ", "TQQQ": "TQQQ", "QQQM": "QQQM", "USD": "USD", "SGOV": "SGOV", "USD/KRW": "KRW=X"}
           EXTRA = {"QLD": "QLD", "SOXL": "SOXL", "SPY": "SPY", "NVDA": "NVDA", "BTC/USD": "BTC-USD"}
           OUT = "prices.json"
+          # 지난 신호와 연도별 성적을 계산할 긴 시세. 20일에 한 번만 새로 받는다.
+          HISTORY = {"QQQ": ("QQQ", "2006-06-01"), "TQQQ": ("TQQQ", "2010-02-01"), "USD": ("USD", "2007-01-01")}
+          HIST_OUT = "history.json"
           KEEP = 520          # 종목마다 남길 거래일 수 (180일선과 이전 상태 계산에 필요)
           MIN_BARS = 260
           NY = ZoneInfo("America/New_York")
@@ -62,9 +65,9 @@ jobs:
 
           def tidy(rows):
               by = {}
-              for d, c, l in rows:
+              for d, c, l, o in rows:
                   if c and l and c > 0 and l > 0:
-                      by[d] = [d, round(float(c), 4), round(float(l), 4)]
+                      by[d] = [d, round(float(c), 4), round(float(l), 4), round(float(o if o and o > 0 else c), 4)]
               return [by[d] for d in sorted(by)]
 
 
@@ -78,8 +81,44 @@ jobs:
               res = j["chart"]["result"][0]
               tz = ZoneInfo(res["meta"].get("exchangeTimezoneName") or "America/New_York")
               q = res["indicators"]["quote"][0]
-              return tidy((datetime.fromtimestamp(t, tz).strftime("%Y-%m-%d"), c, l)
-                          for t, c, l in zip(res["timestamp"], q["close"], q["low"]))
+              return tidy((datetime.fromtimestamp(t, tz).strftime("%Y-%m-%d"), c, l, o)
+                          for t, c, l, o in zip(res["timestamp"], q["close"], q["low"], q["open"]))
+
+
+          def parse_history(j):
+              """[날짜, 종가, 배당 반영 시가, 배당 반영 종가]"""
+              res = j["chart"]["result"][0]
+              tz = ZoneInfo(res["meta"].get("exchangeTimezoneName") or "America/New_York")
+              q, adj = res["indicators"]["quote"][0], res["indicators"]["adjclose"][0]["adjclose"]
+              by = {}
+              for t, o, c, a in zip(res["timestamp"], q["open"], q["close"], adj):
+                  if c and a and c > 0 and a > 0:
+                      d = datetime.fromtimestamp(t, tz).strftime("%Y-%m-%d")
+                      by[d] = [d, round(c, 5), round((o if o and o > 0 else c) * a / c, 5), round(a, 5)]
+              return [by[d] for d in sorted(by)]
+
+
+          def update_history():
+              now = datetime.now(timezone.utc)
+              try:
+                  with open(HIST_OUT, encoding="utf-8") as f:
+                      last = min(rows[-1][0] for rows in json.load(f)["bars"].values())
+                  if (now - datetime.fromisoformat(last + "T00:00+00:00")).days < 20:
+                      return
+              except (OSError, ValueError, KeyError, IndexError):
+                  pass
+              bars = {}
+              for name, (symbol, start) in HISTORY.items():
+                  p1 = int(datetime.fromisoformat(start + "T00:00+00:00").timestamp())
+                  url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?period1={p1}&period2={int(now.timestamp())}&interval=1d"
+                  rows = finished(name, parse_history(get_json(url)), now)
+                  if len(rows) < 3500:
+                      raise RuntimeError(f"{name} 과거 시세가 {len(rows)}일뿐")
+                  bars[name] = rows
+                  print(f"{name} 과거 시세: {len(rows)}일, {rows[0][0]} ~ {rows[-1][0]}")
+                  time.sleep(1)
+              with open(HIST_OUT, "w", encoding="utf-8") as f:
+                  json.dump({"generatedAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "bars": bars}, f, separators=(",", ":"))
 
 
           def from_chart(symbol):
@@ -100,7 +139,7 @@ jobs:
                   subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "yfinance"], check=True)
                   import yfinance
               h = yfinance.Ticker(symbol).history(period="3y", interval="1d", auto_adjust=False)
-              return tidy((d.strftime("%Y-%m-%d"), c, l) for d, c, l in zip(h.index, h["Close"], h["Low"]))
+              return tidy((d.strftime("%Y-%m-%d"), c, l, o) for d, c, l, o in zip(h.index, h["Close"], h["Low"], h["Open"]))
 
 
           def main():
@@ -137,6 +176,10 @@ jobs:
                   print("prices.json 갱신")
               else:
                   print("바뀐 시세 없음")
+              try:
+                  update_history()
+              except Exception as e:                            # 과거 시세는 없어도 오늘 신호에는 지장이 없다
+                  print("과거 시세 갱신 실패:", e)
               if failed:
                   print("받지 못한 필수 종목:", ", ".join(failed))
                   return 1
@@ -150,7 +193,7 @@ jobs:
       - name: 바뀌었으면 저장
         if: always()
         run: |
-          git add prices.json || exit 0
+          for f in prices.json history.json; do if [ -f "$f" ]; then git add "$f"; fi; done
           if git diff --cached --quiet; then echo "바뀐 내용 없음"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

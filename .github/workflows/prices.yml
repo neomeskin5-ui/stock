@@ -37,7 +37,8 @@ jobs:
           from zoneinfo import ZoneInfo
 
           # 앱에서 쓰는 이름: 야후 심볼. 종목을 더 쓰고 싶으면 여기에 한 줄 추가하면 된다.
-          REQUIRED = {"QQQ": "QQQ", "TQQQ": "TQQQ", "USD": "USD", "SGOV": "SGOV", "USD/KRW": "KRW=X"}
+          # QQQ는 신호(급락, 40일선)를 보는 데 쓰고, 보유 종목은 QQQM이다.
+          REQUIRED = {"QQQ": "QQQ", "TQQQ": "TQQQ", "QQQM": "QQQM", "USD": "USD", "SGOV": "SGOV", "USD/KRW": "KRW=X"}
           EXTRA = {"QLD": "QLD", "SOXL": "SOXL", "SPY": "SPY", "NVDA": "NVDA", "BTC/USD": "BTC-USD"}
           OUT = "prices.json"
           KEEP = 520          # 종목마다 남길 거래일 수 (180일선과 이전 상태 계산에 필요)
